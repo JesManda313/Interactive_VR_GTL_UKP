@@ -5,7 +5,7 @@ import { clearScenes, playActiveVideos } from './video.js'; // bersihkan scene/v
 import { buildCalibrationSceneHtml } from './scene-builders.js'; // bangun HTML A-Frame kalibrasi.
 import { bindSceneEvents, lockLandscape, renderActiveScenario, setNavHandlers, unlockOrientation, cancelPendingRedirects } from './scenario.js'; // render engine + kunci orientasi + handler balik (setter agar tidak circular).
 import { applyImageUris, applyLocalVideos } from './download-manager.js'; // petakan file lokal yang sudah diunduh ke scenario.video.
-import { firstScenarioId, isUnlocked } from './progress.js'; // tentukan segmen mulai yang boleh dibuka.
+import { firstScenarioId, isUnlocked, setLast } from './progress.js'; // tentukan segmen mulai yang boleh dibuka.
 
 // SCREEN_IDS: nama layar logis -> id DOM.
 const SCREEN_IDS = {
@@ -158,7 +158,6 @@ export async function openMode(mode, startId = null) {
   } catch (error) {
     console.warn('Gagal memetakan media lokal saat masuk mode:', error?.message ?? error);
   }
-
   clearScenes();
   showScreen(mode === 'vr' ? 'vr' : 'mobile');
   if (mode === 'mobile') store.awaitMobileGuide = true; // sebelum render: autoplay dijadwalkan di dalamnya (setTimeout 400ms).

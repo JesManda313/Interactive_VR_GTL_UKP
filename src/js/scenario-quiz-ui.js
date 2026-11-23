@@ -54,7 +54,7 @@ export function resetOptionStates() {
     }
   });
 
-  document.querySelectorAll('.mobile-quiz-option').forEach((option) => {
+  document.querySelectorAll('.mobile-quiz-option[data-option-index]').forEach((option) => {
     option.classList.remove('correct', 'wrong');
     option.disabled = false;
   });
@@ -90,7 +90,7 @@ export function colorSelectedOptions(index, correct) {
     option.classList.add(correct ? 'correct' : 'wrong');
   });
   // Kunci opsi HTML agar tidak bisa tap dobel saat transisi.
-  document.querySelectorAll('.mobile-quiz-option').forEach((option) => {
+  document.querySelectorAll('.mobile-quiz-option[data-option-index]').forEach((option) => {
     option.disabled = true;
   });
 }

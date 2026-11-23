@@ -2,7 +2,7 @@
 // Selector state, orientasi, overlay, dan UI kuis ada di modul scenario-*.js.
 import { store } from './store.js';
 import { applyCalibrationTarget } from './calibration.js';
-import { markWatched } from './progress.js';
+import { markWatched, setLast } from './progress.js';
 import {
   clearScenes,
   ensureSharedVrVideo,
@@ -224,7 +224,7 @@ function measureTextBlock(textEl) {
   if (!text || !font || !layout || !text.geometry || !text.mesh) {
     return null;
   }
-
+  // skala
   const wrapPixels = text.data.wrapPixels
     || (0.5 + text.data.wrapCount) * font.widthFactor;
   const textScale = (text.data.width || 1) / wrapPixels;
@@ -237,8 +237,8 @@ function measureTextBlock(textEl) {
   text.geometry.computeBoundingBox();
   const box = text.geometry.boundingBox;
   const rawWidth = box
-    ? (box.max.x - box.min.x) * textScale
-    : layout.width * textScale;
+    ? (box.max.x - box.min.x) * textScale // cek box tersedia apa tdk, kalo ada itung x max - xmin
+    : layout.width * textScale; //kalau gaada  jadinya width x scale
   const rawHeight = (layout.height + layout.descender) * textScale;
 
   const elementScale = textEl.object3D?.scale;
@@ -269,19 +269,19 @@ function applyVrQuizLayout(panel, options) {
   for (const option of options) {
     const textEl = option.querySelector('.quiz-option-text');
     const bg = option.querySelector('.option-bg');
-    const dims = measureTextBlock(textEl);
+    const dims = measureTextBlock(textEl); // u/ mendptkan ukuran teks + scale elemen
 
     if (!bg || !dims) {
       return false;
     }
 
     // Padding + ukuran minimum agar tetap nyaman jadi target gaze.
-    const width = Math.max(1.1, dims.width + 0.34);
-    const height = Math.max(0.5, dims.height + 0.24);
+    const width = Math.max(1.1, dims.width + 0.34); // 0.17 padding kiri + kanan
+    const height = Math.max(0.5, dims.height + 0.24); // 0.12 padding atas + bawah
 
-    bg.setAttribute('width', width.toFixed(3));
+    bg.setAttribute('width', width.toFixed(3)); 
     bg.setAttribute('height', height.toFixed(3));
-    measured.push({ option, width, height });
+    measured.push({ option, width, height }); // 
   }
 
   const titleDims = titleEl ? measureTextBlock(titleEl) : null;
@@ -299,7 +299,7 @@ function applyVrQuizLayout(panel, options) {
     || Number(panelBg.getAttribute('height'))
     || 2.35;
   const optionGap = 0.12;
-  const optionsWidth = measured.reduce((total, item) => total + item.width, 0)
+  const optionsWidth = measured.reduce((total, item) => total + item.width, 0) // menggabungkan lebar semua opsi + jarak antar opsi
     + optionGap * Math.max(0, measured.length - 1);
   const contentWidths = [
     optionsWidth,
@@ -425,7 +425,7 @@ function handleModuleEnd() {
   try {
     const overlay = getFadeOverlay(store.activeMode);
     if (overlay) {
-      setFadeMessage(store.activeMode, 'Modul selesai — kembali ke pilih mode…');
+      setFadeMessage(store.activeMode, 'Modul selesai - kembali ke pilih mode…');
       fadeOverlay(store.activeMode, 1);
       endRedirectTimer = window.setTimeout(() => {
         fadeOverlay(store.activeMode, 0);
@@ -598,7 +598,7 @@ export async function renderActiveScenario() {
   }
 
   clearScenes();
-
+  setLast(store.activeModule?.id, scenario.id); // update progres terakhir (opsional).
   if (store.activeMode === 'vr') {
     const vrLeftMount = document.getElementById('vrLeftMount');
     const vrRightMount = document.getElementById('vrRightMount');
@@ -637,6 +637,7 @@ export async function renderActiveScenario() {
     if (!showGate) hideVrStartGate();
     applyCalibrationTarget('vr');
     // Split kiri-kanan butuh landscape (gagal diam-diam di browser).
+    
     lockLandscape();
   }
 
