@@ -93,4 +93,9 @@ export function colorSelectedOptions(index, correct) {
   document.querySelectorAll('.mobile-quiz-option[data-option-index]').forEach((option) => {
     option.disabled = true;
   });
+  // document.querySelectorAll('.mobile-quiz-option[data-option-index]').forEach((option) => {
+  //   if(option.dataset.optionIndex !== String(index)) {
+  //     option.classList.add('hidden');
+  //   }
+  // });
 }

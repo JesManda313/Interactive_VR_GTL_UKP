@@ -1,13 +1,9 @@
-/**
- * remote-gate.js — gerbang konfirmasi remote Bluetooth sebelum masuk mode VR.
- * Dipakai dua jalur: popup VR di mode.js & modul kalibrasi di home.js.
- *
- * Sifatnya instruksi + deteksi best-effort: pairing BLE tetap lewat
- * Pengaturan HP, aplikasi hanya membaca navigator.getGamepads().
- */
+// remote-gate.js: gerbang konfirmasi remote Bluetooth sebelum masuk VR.
+// Pairing tetap lewat Pengaturan HP; app hanya membaca navigator.getGamepads().
 
 const SKIP_KEY = 'gtl_skip_remote_gate_v1';
 
+// shouldSkipRemoteGate(): TRUE bila user memilih "jangan tampilkan lagi".
 export function shouldSkipRemoteGate() {
   try {
     return localStorage.getItem(SKIP_KEY) === '1';
@@ -23,7 +19,7 @@ function setSkipRemoteGate(skip) {
   } catch { /* abaikan */ }
 }
 
-/** Nama gamepad pertama yang terdeteksi, atau null. */
+// detectedGamepadName(): nama gamepad pertama yang terdeteksi, atau null.
 export function detectedGamepadName() {
   try {
     const pads = navigator.getGamepads?.() ?? [];
@@ -34,10 +30,7 @@ export function detectedGamepadName() {
   return null;
 }
 
-/**
- * Tampilkan modal remote. onContinue dipanggil saat user tekan Lanjut.
- * Bila user centang "jangan tampilkan lagi", modal dilewati berikutnya.
- */
+// confirmRemoteBeforeVr(): tampilkan modal remote, panggil onContinue/onCancel sesuai aksi.
 export function confirmRemoteBeforeVr({ onContinue, onCancel } = {}) {
   if (shouldSkipRemoteGate()) {
     onContinue?.();
@@ -48,14 +41,12 @@ export function confirmRemoteBeforeVr({ onContinue, onCancel } = {}) {
     onContinue?.();
     return;
   }
-  // PENTING: pindahkan modal ke <body> sekali saja. KENAPA? HTML-nya disuntik
-  // di dalam #modeScreen; display:none di ancestor menyembunyikan semua anak
-  // (termasuk fixed). Dari home (kalibrasi), modeScreen hidden -> modal tak
-  // pernah terlihat. Di body, modal bebas dari showScreen.
+  // Pindahkan modal ke <body> sekali; display:none di ancestor #modeScreen
+  // ikut menyembunyikan modal fixed (termasuk saat dibuka dari home).
   if (popup.parentElement !== document.body) {
     document.body.appendChild(popup);
   }
-  // Guard dobel-buka (mis. klik cepat dua kali).
+  // Cegah dobel-buka saat klik cepat.
   if (!popup.classList.contains('hidden')) return;
   const status = document.getElementById('remoteDetectStatus');
   const skipBox = document.getElementById('remoteSkipCheckbox');
@@ -63,7 +54,7 @@ export function confirmRemoteBeforeVr({ onContinue, onCancel } = {}) {
   if (status) {
     status.textContent = found
       ? `✓ Remote terdeteksi: ${found}`
-      : 'Belum terdeteksi — ikuti langkah di bawah, lalu tekan Lanjut.';
+      : 'Belum terdeteksi => ikuti langkah di bawah, lalu tekan Lanjut.';
     status.classList.toggle('good', !!found);
   }
   if (skipBox) skipBox.checked = false;

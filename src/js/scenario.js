@@ -172,6 +172,17 @@ export function bindSceneEvents(root) {
 
   options.forEach((option) => {
     option.addEventListener('click', (event) => {
+      const quizPanel = root.querySelector('.quiz-panel');
+      const currentScenario = getActiveScenario();
+
+      if (
+        currentScenario?.type !== 'decision' ||
+        !quizPanel ||
+        !quizPanel.object3D.visible
+      ) {
+        return;
+      }
+
       // testOnTap(event);
       handleOption(option);
     });

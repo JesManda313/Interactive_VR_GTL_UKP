@@ -1,63 +1,37 @@
-/**
- * scene-builders.js — pembangun string HTML A-Frame.
- * Dipakai mobile-player.html + vr-player.html (via scenario.js / navigation.js).
- */
+// scene-builders.js: pembangun string HTML A-Frame untuk mobile-player & vr-player.
 import { safeText } from './utils.js';
 
-/**
- * TRUE jika skenario memakai video flat (projection: flat): tampil sebagai
- * layar datar (fullscreen HP di mobile, layar bioskop di VR), BUKAN videosphere.
- * Tanpa projection (atau 360) dianggap 360.
- * Duplikasi logika isFlatScenario() secara sengaja agar modul pembangun scene
- * tidak perlu mengimpor state/controller skenario.
- */
+// isFlatVideo(): true bila video flat (layar datar, bukan videosphere); tanpa projection = 360.
+// Duplikasi isFlatScenario() disengaja agar modul ini tidak mengimpor controller skenario.
 export function isFlatVideo(scenario) {
-  // UNTUK APA? Menentukan apakah video tampil sebagai layar datar (flat).
-  // KENAPA? Mode flat butuh <a-video> bioskop, sedangkan 360 butuh <a-videosphere>; salah pilih = video tidak tampil benar.
   if (!scenario) return false;
   const projection = String(scenario.projection ?? scenario.videoType ?? '').toLowerCase();
   return projection === 'flat' || projection === '2d' || projection === 'rectilinear';
 }
 
-/**
- * Penanda italic *...* di scenarios.json.
- * <a-text> A-Frame standar tidak dukung inline italic per kata (tidak ada
- * atribut fontStyle), jadi untuk scene 3D (360 + VR) penanda dibersihkan
- * agar tidak tampil mentah — DOM mobile-flat yang render <i> beneran
- * (lihat richItalic di scenario-overlays.js).
- */
+// stripItalicMarkers(): buang penanda *miring* karena <a-text> tidak mendukung italic per kata.
 export function stripItalicMarkers(value) {
-  // UNTUK APA? Menghapus penanda *miring* agar teks 3D <a-text> tampil bersih.
-  // KENAPA? <a-text> A-Frame tidak bisa italic per kata, jadi penanda mentah harus dibuang (DOM mobile-flat render <i> secara terpisah).
   return String(value ?? '').replace(/\*([^*\n]+)\*/g, '$1');
 }
 
-/** TRUE bila teks mengandung penanda *...* (untuk data-has-italic). */
+// hasItalicMarkers(): true bila teks memuat penanda *...* (dipakai data-has-italic).
 export function hasItalicMarkers(value) {
-  // UNTUK APA? Cek apakah teks mengandung *...* untuk ditandai di atribut data-has-italic.
-  // KENAPA? Info ini dipakai engine/overlay agar tahu teks aslinya punya bagian miring walau penandanya sudah dibersihkan.
   return /\*[^*\n]+\*/.test(String(value ?? ''));
 }
 
-/**
- * Bangun HTML A-Frame untuk daftar opsi kuis.
- * Menghitung posisi, ukuran, dan atribut data untuk tiap opsi.
- */
+// buildOptionsHtml(): bangun tombol jawaban kuis dengan posisi/ukuran terhitung per varian.
 export function buildOptionsHtml(options = [], variant = 'mobile') {
-  // UNTUK APA? Membangun tombol-tombol jawaban kuis (<a-entity> + <a-plane> + <a-text>).
-  // KENAPA? Opsi harus terpusat rapi di semua ukuran layar/VR, jadi posisi dihitung otomatis bukan hardcode.
   const isVr = variant === 'vr';
   const count = options.length || 1;
 
-  // VR: opsi disusun horizontal; ukuran dan posisi final dihitung ulang oleh
-  // fitVrQuizLayout() setelah font A-Frame siap.
+  // VR: posisi final dihitung ulang fitVrQuizLayout() setelah font A-Frame siap.
   const vrTextWidth = 1.95;
   const vrWrapCount = 28;
   const vrProvisionalWidth = 2.1;
   const vrProvisionalHeight = 0.62;
   const vrGapX = 0.12;
 
-  // Mobile tetap memakai layout satu baris seperti sebelumnya.
+  // Mobile: layout satu baris.
   const availableWidth = isVr ? 2.2 : 4.2;
   const gapX = isVr ? 0.08 : 0.15;
 
@@ -65,7 +39,7 @@ export function buildOptionsHtml(options = [], variant = 'mobile') {
   const optionHeight = isVr ? vrProvisionalHeight : 1.05;
 
   const totalRowWidth = optionWidth * count + gapX * (count - 1);
-  // startX = titik kiri agar baris terpusat (setengah total dikurangi setengah tombol pertama).
+  // startX: titik kiri agar baris opsi terpusat.
   const startX = -totalRowWidth / 2 + optionWidth / 2;
 
   const y = -0.5;
@@ -74,7 +48,7 @@ export function buildOptionsHtml(options = [], variant = 'mobile') {
 
   return options
     .map((option, index) => {
-      // Posisi VR sementara; auto-fit mengatur satu baris horizontal setelah font siap.
+      // Posisi VR sementara; auto-fit setelah font siap.
       const x = isVr
         ? (index - (count - 1) / 2) * (vrProvisionalWidth + vrGapX)
         : startX + index * (optionWidth + gapX);
@@ -114,13 +88,8 @@ export function buildOptionsHtml(options = [], variant = 'mobile') {
     .join('');
 }
 
-/**
- * Bangun HTML A-Frame untuk panel kuis lengkap (pertanyaan + opsi + feedback).
- * Mengembalikan string HTML atau string kosong jika tidak ada pertanyaan.
- */
+// buildQuizPanelHtml(): rakit panel kuis (judul, pertanyaan, opsi, feedback); string kosong bila tanpa pertanyaan.
 export function buildQuizPanelHtml(scenario, variant = 'mobile', quizZ = '-3.1') {
-  // UNTUK APA? Merakit panel kuis lengkap: judul DECISION POINT + pertanyaan + opsi + teks feedback.
-  // KENAPA? Panel disembunyikan dulu (visible=false) lalu dimunculkan engine saat video dijeda; satu fungsi agar mobile & VR konsisten.
   if (!scenario.question || !Array.isArray(scenario.options)) {
     return '';
   }
@@ -137,7 +106,7 @@ export function buildQuizPanelHtml(scenario, variant = 'mobile', quizZ = '-3.1')
       data-base-width="${panelWidth}"
       data-base-height="${panelHeight}"
       visible="false"
-      // Posisi kuis: y=3 (agak di atas mata 1.6) + quizZ kedalaman; VR-flat dimajukan (-2.45) agar di depan layar bioskop.
+      // posisi kuis: y=3 di atas mata 1.6; VR-flat dimajukan agar di depan layar bioskop
       position="0 3 ${quizZ}"
     >
       <a-plane
@@ -154,7 +123,7 @@ export function buildQuizPanelHtml(scenario, variant = 'mobile', quizZ = '-3.1')
         width="${panelWidth}"
         height="0.08"
         color="#78b7dc"
-        position="0 ${variant === 'vr' ? '1.09' : '1.47'} 0.04"
+        position="0 ${variant === 'vr' ? '1.09' : '1.47'} 0"
         material="shader: flat"
       ></a-plane>
 
@@ -194,18 +163,9 @@ export function buildQuizPanelHtml(scenario, variant = 'mobile', quizZ = '-3.1')
   `;
 }
 
-/**
- * Zona tampilan overlay terjadwal per tipe video (m, relatif kamera di y=1.6).
- * Cinema/flat: strip bawah layar (layar di y 1.7–3.9) atau atas untuk judul.
- * 360: depan-bawah / depan-atas, di luar garis pandang utama.
- * Override koordinat bebas "pos3d": [x, y, z] untuk video 360
- * (mobile-360 + VR-360); di mode flat (kartu DOM mobile / ruang bioskop VR)
- * diabaikan + warn.
- * Acuan aman depan kamera: x -3..3, y 0..6, z -5..-2.
- */
+// customOverlayZone(): posisi bebas pos3d [x, y, z] untuk video 360; flat mengabaikan + warn.
+// Batas aman depan kamera: x -3..3, y 0..6, z -5..-2.
 function customOverlayZone(overlay) {
-  // UNTUK APA? Membaca pos3d [x,y,z] kustom khusus video 360 menjadi posisi entity overlay.
-  // KENAPA? Hanya 360 (mobile + VR) yang bebas menaruh overlay di ruang 3D; flat memakai preset agar tidak menutupi layar.
   const p = overlay?.pos3d;
   if (p == null) return null;
   const id = overlay?.id ?? '?';
@@ -220,9 +180,8 @@ function customOverlayZone(overlay) {
   return { position: `${x} ${y} ${z}`, width: 2.3, custom: true };
 }
 
+// timedOverlayZone(): pilih preset posisi overlay (atas/bawah) sesuai tipe video flat vs 360.
 function timedOverlayZone(overlay, { isFlat = false, isVr = false } = {}) {
-  // UNTUK APA? Memilih preset posisi overlay (atas/bawah) sesuai tipe video: flat bioskop vs 360/VR.
-  // KENAPA? Tiap tipe punya titik aman berbeda (strip bawah layar vs depan-bawah 360) agar teks tidak menutupi pandangan utama.
   if (!isFlat) {
     const custom = customOverlayZone(overlay);
     if (custom) return custom;
@@ -233,22 +192,15 @@ function timedOverlayZone(overlay, { isFlat = false, isVr = false } = {}) {
   if (isFlat) {
     return atas
       ? { position: '0 4.45 -2.55', width: 2.1 }// pos atas
-      : { position: '0 1.25 -2.55', width: 2.1 };// pos bawah bioskop: bawah bingkai, atas garis biru
+      : { position: '0 1.25 -2.55', width: 2.1 };// pos bawah bioskop
   }
   return atas
-    ? { position: '0 5.2 -3', width: 2.3 }// pos atas 
+    ? { position: '0 5.2 -3', width: 2.3 }// pos atas
     : { position: '0 0.8 -3', width: 2.3 }; // pos bawah
 }
 
-/**
- * Normalisasi daftar gambar satu overlay.
- * Mendukung model baru `images: [{ image, imageRemote, localImage, x, y, w }]`
- * dan model lama (satu `image`/`imageRemote` + `localImage` di overlay).
- * @returns {Array<{ src, remote, x|null, y|null, w|null }>} (src boleh kosong bila hanya remote — tetap ikut antre unduh)
- */
+// listOverlayImages(): seragamkan daftar gambar overlay (format images[] baru atau satu image lama).
 export function listOverlayImages(overlay) {
-  // UNTUK APA? Menyeragamkan daftar gambar overlay dari format baru (images[]) maupun lama (image tunggal).
-  // KENAPA? Skenario lama & baru harus sama-sama jalan; hasil seragam {src, remote, x, y, w} memudahkan perhitung tata letak.
   if (Array.isArray(overlay?.images) && overlay.images.length) {
     return overlay.images.map((im) => ({
       src: im?.localImage || im?.image || '',
@@ -266,10 +218,8 @@ export function listOverlayImages(overlay) {
   return [];
 }
 
-/** Clamp angka dengan warn bila nilai eksplisit di luar batas. */
+// clampOverlayImg(): clamp angka ke rentang aman + warn bila nilai eksplisit di luar batas.
 function clampOverlayImg(v, lo, hi, fb, label) {
-  // UNTUK APA? Membatasi angka koordinat/ukuran gambar ke rentang aman + peringatan bila keluar batas.
-  // KENAPA? Nilai liar (mis. x=100) bisa melempar gambar keluar pandangan; clamp menjaga tetap terlihat.
   const n = Number(v);
   if (!Number.isFinite(n)) return fb;
   if (n < lo || n > hi) {
@@ -279,18 +229,9 @@ function clampOverlayImg(v, lo, hi, fb, label) {
   return n;
 }
 
-/**
- * Bangun entity overlay terjadwal (teks/gambar) di dalam scene 3D.
- * Dipakai mode 360 (mobile) + semua mode VR; mobile-flat memakai kartu DOM.
- * Visibilitas diatur engine via atribut visible + data-overlay-id.
- * Field opsional khusus video 360 (mobile + VR; diabaikan di flat): "pos3d": [x, y, z]
- * (posisi bebas entity), "textX"/"textY" (offset teks lokal entity),
- * "rot": [x, y, z] derajat (putaran teks + kotaknya; Y negatif = kiri menjauh).
- * Teks mendukung \n manual (maks 2 baris disarankan, 3 bila ekstrem).
- */
+// buildTimedOverlaysHtml(): bangun overlay terjadwal (teks/gambar) untuk scene 3D 360/VR; mobile-flat pakai kartu DOM.
+// Field khusus 360: pos3d, textX/textY, rot (derajat); diabaikan di flat.
 export function buildTimedOverlaysHtml(scenario, { isVr = false, isFlat = false } = {}) {
-  // UNTUK APA? Membangun semua overlay terjadwal (teks/gambar + kotak backing + data-start/end) untuk scene 3D.
-  // KENAPA? Overlay 3D hanya untuk 360 & VR (mobile-flat pakai kartu DOM), dan visibilitasnya dikendalikan engine per waktu video.
   const list = Array.isArray(scenario?.overlays) ? scenario.overlays : [];
   if (!list.length) return '';
 
@@ -301,19 +242,15 @@ export function buildTimedOverlaysHtml(scenario, { isVr = false, isFlat = false 
       const end = overlay.end == null ? '' : Number(overlay.end);
       const zone = timedOverlayZone(overlay, { isFlat, isVr });
       const only360 = !isFlat;
-      // Skala tulisan: judul 2, selainnya 3. Ditempel di <a-text> saja
-      // agar kotak dan gambar tidak ikut membesar.
+      // Skala hanya di <a-text> agar kotak/gambar tidak ikut membesar (judul 2, lainnya 3).
       const tsNum = overlay.size === 'judul' ? 2 : 3;
       const textScale = `${tsNum} ${tsNum} ${tsNum}`;
       const textWidth = (zone.width - 0.3).toFixed(2);
       const PAD_H = 0.03;
       const PAD_V = 0.12;
 
-      // Estimasi blok teks (lebar/tinggi lokal, sebelum skala) agar backing
-      // pas membungkus isi + padding tipis.
-      // Catatan: hitung dari teks bersih tanpa penanda *...* agar kotak pas.
-      // Sadar \n manual: tiap segmen di-wrap per 40 karakter (sama seperti
-      // wrap-count pada <a-text>), lebar = segmen terpanjang.
+      // Estimasi blok teks (lebar/tinggi lokal) agar backing pas membungkus isi + padding;
+      // \n manual di-wrap per 40 karakter seperti wrap-count pada <a-text>.
       const estimateBlock = (text) => {
         const segs = stripItalicMarkers(text).split('\n');
         const maxLen = segs.reduce((a, s) => Math.max(a, s.length), 0);
@@ -358,8 +295,7 @@ export function buildTimedOverlaysHtml(scenario, { isVr = false, isFlat = false 
       const totalH = rowH + (autoRow.length && hasBody ? GAP : 0) + textH;
       const rowY = totalH / 2 - rowH / 2;
       const textY = -totalH / 2 + textH / 2;
-      // Offset teks manual (koordinat lokal entity, meter) — video 360 (mobile + VR).
-      // "textX"/"textY" null/absen = otomatis seperti sekarang.
+      // Offset teks manual (lokal entity, meter) untuk 360; null = otomatis.
       let textX = 0;
       let finalTextY = textY;
       if (only360 && overlay?.textX != null) {
@@ -368,8 +304,7 @@ export function buildTimedOverlaysHtml(scenario, { isVr = false, isFlat = false 
       if (only360 && overlay?.textY != null) {
         finalTextY = clampOverlayImg(overlay.textY, -2, 2, textY, `${overlay.id}.textY`);
       }
-      // Putaran teks manual (derajat, [x, y, z]) — video 360 (mobile + VR).
-      // "rot" null/absen = tegak [0,0,0]. Y negatif = sisi kiri menjauh.
+      // Putaran teks manual (derajat, [x, y, z]) untuk 360; null = tegak, Y negatif = kiri menjauh.
       const fmtDeg = (v) => String(Math.round(Number(v) * 100) / 100);
       let rotX = 0, rotY = 0, rotZ = 0;
       if (only360 && overlay?.rot != null) {
@@ -390,10 +325,8 @@ export function buildTimedOverlaysHtml(scenario, { isVr = false, isFlat = false 
         else im.y = clampOverlayImg(im.y, -10, 10, rowY, `${overlay.id}[${i}].y`);
       });
 
-      // Backing: overlay yang me-render gambar = satu kotak per elemen
-      // (tiap gambar + teks/caption masing-masing); overlay teks saja =
-      // satu kotak union seperti sebelumnya. Gaya kotak sama persis.
-      // Backing kotak overlay: <a-plane> gelap semi-transparan di belakang isi agar teks/gambar terbaca di atas video terang.
+      // Backing: satu kotak per elemen bila ada gambar, atau satu kotak union untuk teks saja.
+      // <a-plane> gelap semi-transparan agar teks/gambar terbaca di atas video terang.
       const splitBox = rawImgs.some((im) => im.src);
       const boxPlane = (w, h, x, y, rot = '0 0 0') => `
           <a-plane
@@ -481,11 +414,8 @@ export function buildTimedOverlaysHtml(scenario, { isVr = false, isFlat = false 
     .join('');
 }
 
-/** Bangun HTML A-Frame untuk tombol 'Kembali' di dunia VR/mobile. */
+// buildWorldBackButtonHtml(): tombol "← Kembali" 3D yang menghadap pengguna di dunia VR/mobile.
 export function buildWorldBackButtonHtml(variant = 'mobile') {
-  // UNTUK APA? Membuat tombol "← Kembali" 3D yang selalu menghadap pengguna di dunia VR/mobile.
-  // KENAPA? Navigasi keluar scene butuh objek klikable (raycaster .clickable) dengan posisi/rotasi tetap di depan kamera.
-  // VR memakai ukuran lebih besar (±25%) agar mudah ditatap lewat gaze cursor; mobile tetap ukuran lama.
   const isVr = variant === 'vr';
   const width = isVr ? '1.6' : '1';
   const height = isVr ? '0.6' : '0.38';
@@ -531,13 +461,8 @@ export function buildWorldBackButtonHtml(variant = 'mobile') {
   `;
 }
 
-/** Bangun HTML A-Frame untuk gerbang START VR (jeda tiap segmen sampai user siap). */
+// buildVrStartGateHtml(): panel jeda di depan kamera VR; semua elemen clickable agar mudah ditatap.
 export function buildVrStartGateHtml() {
-  // UNTUK APA? Panel "siap putar" di depan kamera VR: video di-pause sampai
-  // user memasang HP ke kacamata lalu menatap panel + tekan tombol remote.
-  // KENAPA? Tanpa jeda, video langsung jalan saat HP masih di tangan user.
-  // KENAPA seluruh panel clickable (bukan cuma tombol)? Target tatap lebih
-  // besar = lebih mudah kena gaze cursor + remote.
   return `
     <a-entity
       class="vr-start-gate"
@@ -600,12 +525,8 @@ export function buildVrStartGateHtml() {
   `;
 }
 
-/**
- * Bangun string HTML A-Frame untuk sebuah scene kalibrasi (mata kiri/kanan).
- */
+// buildCalibrationSceneHtml(): scene kalibrasi mata kiri/kanan (target silang, panel instruksi, kamera, tombol kembali).
 export function buildCalibrationSceneHtml({ eye = 'left' } = {}) {
-  // UNTUK APA? Membangun scene kalibrasi mata kiri/kanan (target silang + panel instruksi + kamera + tombol kembali).
-  // KENAPA? VR butuh penyelarasan panel kiri/kanan agar tidak double; scene terpisah per mata memudahkan kalibrasi.
   const sceneId = `calibration-${eye}-scene`;
   const worldBackButtonHtml = buildWorldBackButtonHtml('vr');
 
@@ -770,31 +691,23 @@ export function buildCalibrationSceneHtml({ eye = 'left' } = {}) {
   `;
 }
 
-/**
- * Bangun string HTML A-Frame untuk sebuah scene (mobile atau VR eye).
- * Menyusun aset video, tampilan utama (videosphere 360 / layar bioskop flat
- * untuk Sony di VR / fullscreen HP di mobile), kamera, cursor, tombol
- * kembali, dan panel kuis.
- */
+// buildSceneHtml(): rakit satu <a-scene> utuh (aset video, tampilan utama videosphere 360 / bioskop flat,
+// kamera + cursor, overlay, kuis, tombol kembali). Perbedaan flat vs 360 ditangani isFlatVideo().
 export function buildSceneHtml({ mode, eye = 'main', scenario }) {
-  // UNTUK APA? Merakit satu <a-scene> utuh: aset video + tampilan utama + kamera/cursor + overlay + kuis + tombol kembali.
-  // KENAPA? Satu pintu pembangun scene agar mobile & VR konsisten; perbedaan flat vs 360 ditangani di sini lewat isFlatVideo.
   const isVr = mode === 'vr';
 
-  // VR memakai 1 shared video.
-  // Mobile memakai 1 video sendiri di dalam scene.
+  // VR: satu shared video; mobile: video sendiri di dalam scene.
   const videoId = isVr ? 'sharedVrVideo' : `${mode}-video`;
   const sceneId = `${mode}-${eye}-scene`;
 
-  // Quiz VR-flat dimajukan ke depan layar bioskop; VR-360 & mobile tidak berubah.
-  // Posisi kuis: -2.45 (depan layar bioskop z=-2.6) vs -3.1 (standar 360) agar panel tidak tenggelam di belakang layar.
+  // Posisi kuis: VR-flat dimajukan (-2.45, depan layar bioskop z=-2.6); standar -3.1.
   const quizHtml = buildQuizPanelHtml(
     scenario,
     isVr ? 'vr' : 'mobile',
     isVr && isFlatVideo(scenario) ? '-2.45' : '-3.1',
   );
   const worldBackButtonHtml = buildWorldBackButtonHtml(isVr ? 'vr' : 'mobile');
-  // Gerbang START khusus VR: jeda tiap segmen sampai user siap (mobile tidak pakai).
+  // Gerbang START khusus VR (mobile tidak pakai).
   const vrStartGateHtml = isVr ? buildVrStartGateHtml() : '';
 
   const cameraControls = isVr
@@ -839,9 +752,7 @@ export function buildSceneHtml({ mode, eye = 'main', scenario }) {
       </a-assets>
     `;
 
-  // VR + video flat (Sony) = layar bioskop datar 16:9 di ruang gelap.
-  // VR + video 360 (insta360) = videosphere seperti dulu.
-  // Bioskop flat vs videosphere 360: flat = <a-video> datar + bingkai di ruang gelap; 360 = <a-videosphere> melingkupi kamera.
+  // VR+flat = bioskop <a-video> datar 16:9; VR+360 = <a-videosphere> melingkupi kamera.
   const isFlat = isFlatVideo(scenario);
 
   const cinemaScreenHtml = `
@@ -902,8 +813,7 @@ export function buildSceneHtml({ mode, eye = 'main', scenario }) {
 
   const mainSceneViewHtml = isVr && isFlat ? cinemaScreenHtml : sphereViewHtml;
 
-  // Overlay terjadwal 3D: semua mode VR + mobile-360.
-  // Mobile-flat memakai kartu DOM (mount dikosongkan), jadi tidak dibangun di sini.
+  // Overlay 3D: semua mode VR + mobile-360; mobile-flat pakai kartu DOM (tidak dibangun di sini).
   const timedOverlaysHtml = !isVr && isFlat
     ? ''
     : buildTimedOverlaysHtml(scenario, { isVr, isFlat });

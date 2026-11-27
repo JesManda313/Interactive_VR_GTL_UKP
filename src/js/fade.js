@@ -1,98 +1,59 @@
-/**
- * fade.js — fade transition overlay (no imports).
- * Dipakai mobile-player.html + vr-player.html.
- *
- * UNTUK APA FILE INI?
- * Mengatur layar hitam transparan yang memudar (fade) saat pindah segmen video.
- * Tujuannya agar transisi tidak "kaget" (langsung ganti kasar), tapi halus seperti bioskop.
- * No imports KENAPA? Agar bisa dipakai scenario.js tanpa circular import.
- */
+// fade.js: overlay fade untuk transisi halus antar segmen (mobile + VR); tanpa import agar bebas circular.
 
-/**
- * getFadeOverlay(mode):
- * Untuk apa? Ambil elemen overlay fade sesuai mode ('mobile' atau 'vr').
- * - mode 'mobile' -> kembalikan 1 elemen (#mobileFadeOverlay). KENAPA getElementById?
- *   Karena mobile hanya 1 layar, cukup 1 overlay.
- * - mode 'vr' -> kembalikan ARRAY beberapa elemen (.vr-fade-panel kiri/kanan).
- *   KENAPA array? Karena VR punya 2 mata (2 panel), keduanya harus di-fade bersamaan.
- * - selain itu -> null. KENAPA? Agar pemanggil tahu mode tidak valid dan tidak crash.
- */
+// getFadeOverlay(): elemen overlay fade per mode ('mobile' -> elemen/array, 'vr' -> array panel, lain -> null).
 export function getFadeOverlay(mode) {
   if (mode === 'mobile') {
-    // Dua overlay: #mobileFadeOverlay (360, di luar wrap) + #mobileFlatFadeOverlay
-    // (flat, di dalam wrap agar terlihat saat fullscreen landscape).
-    // Kembalikan array agar fade tampil di konteks yang sedang aktif;
-    // yang hidden (display:none) otomatis tidak terlihat.
+    // Mobile punya 2 overlay (360 di luar wrap, flat di dalam wrap); yang display:none tidak terlihat.
     const all = [...document.querySelectorAll('.mobile-fade-overlay')];
     if (all.length) return all;
     return document.getElementById('mobileFadeOverlay');
   }
 
   if (mode === 'vr') {
-    return [...document.querySelectorAll('.vr-fade-panel')]; // spread ... KENAPA? Ubah NodeList jadi Array agar bisa .forEach/.map.
+    return [...document.querySelectorAll('.vr-fade-panel')]; // spread: NodeList -> Array agar bisa .forEach/.map.
   }
 
   return null;
 }
 
-/**
- * setFadeMessage(mode, message):
- * Untuk apa? Set pesan teks pada overlay fade (mis. "Masuk ke: Segmen 2") dan aktifkan overlay.
- * - getFadeOverlays(mode) -> normalisasi jadi array (lihat bawah). KENAPA? Agar kode bawah
- *   tidak perlu if-else tunggal vs jamak, cukup loop.
- * - overlay.querySelector('.fade-message') -> cari tulisan di dalam overlay. KENAPA?
- *   Karena overlay berisi <p class="fade-message"> untuk judul segmen.
- * - overlay.classList.add('active') -> tampilkan overlay. KENAPA? CSS .active mengatur visibility.
- */
+// setFadeMessage(): set teks pesan lalu aktifkan overlay fade pada mode terkait.
 export function setFadeMessage(mode, message) {
   const overlays = getFadeOverlays(mode);
 
   overlays.forEach((overlay) => {
     const textEl = overlay.querySelector('.fade-message');
-    if (textEl) textEl.textContent = message; // if KENAPA? Jaga-jaga kalau struktur HTML berubah, tidak crash.
+    if (textEl) textEl.textContent = message; // guard bila struktur HTML berubah.
     overlay.classList.add('active');
   });
 }
 
-/**
- * getFadeOverlays(mode):
- * Untuk apa? Normalisasi nilai overlay menjadi array (selalu mengembalikan array).
- * KENAPA perlu? getFadeOverlay kadang return 1 elemen, kadang array, kadang null.
- * Dengan selalu jadi array, pemanggil (fadeOverlay) bisa tulis 1 pola loop saja, lebih aman.
- */
+// getFadeOverlays(): normalisasi hasil getFadeOverlay jadi array agar pemanggil cukup satu pola loop.
 export function getFadeOverlays(mode) {
   const overlay = getFadeOverlay(mode);
-  if (!overlay) return []; // null -> [] KENAPA? Agar .forEach di pemanggil tidak error.
-  return Array.isArray(overlay) ? overlay : [overlay]; // tunggal -> [tunggal]. KENAPA? Samakan bentuk.
+  if (!overlay) return []; // null -> [] agar .forEach aman.
+  return Array.isArray(overlay) ? overlay : [overlay]; // samakan bentuk tunggal/jamak.
 }
 
-/**
- * fadeOverlay(mode, opacity):
- * Untuk apa? Lakukan transisi fade pada overlay (opacity = 0 transparan / 1 hitam).
- * Mengembalikan Promise yang ter-resolve saat transisi selesai atau timeout.
- * KENAPA Promise? Agar scenario.js bisa `await fadeOverlay(...,1)` -> tunggu gelap dulu,
- * baru ganti video, lalu `await fadeOverlay(...,0)` -> terang lagi. Urutan terjamin.
- */
+// fadeOverlay(): transisi opacity overlay (0 transparan, 1 hitam); Promise selesai saat
+// transisi atau timeout.
 export function fadeOverlay(mode, opacity) {
-  return new Promise((resolve) => { // Promise KENAPA? Transisi CSS itu async (butuh waktu), jadi bungkus agar bisa await.
-    const overlays = getFadeOverlays(mode); // ambil semua panel relevan.
-    if (!overlays.length) { // tidak ada overlay -> langsung selesai. KENAPA? Agar tidak hang menunggu event yang tak ada.
+  return new Promise((resolve) => { // Promise agar transisi CSS bisa di-await.
+    const overlays = getFadeOverlays(mode);
+    if (!overlays.length) { // tidak ada overlay: langsung selesai agar tidak hang.
       resolve();
       return;
     }
 
-    // toggle 'active' KENAPA? Kelas CSS .active mengontrol display/pointer-events,
-    // sedangkan opacity diatur via style di bawah. Dua-duanya perlu agar tidak bisa diklik saat gelap.
+    // 'active' mengatur display/pointer-events; opacity diatur via style di bawah.
     overlays.forEach((overlay) => {
       overlay.classList.toggle('active', opacity === 1);
     });
 
-    // handleTransitionEnd: resolve saat animasi opacity selesai. KENAPA dengar 'transitionend'?
-    // Agar await benar-benar menunggu animasi CSS selesai, bukan asal timeout.
+    // resolve saat animasi opacity benar-benar selesai.
     const handleTransitionEnd = (event) => {
-      if (event.propertyName === 'opacity') { // cek propertyName KENAPA? Karena 1 elemen bisa punya banyak transisi, hanya opacity yang relevan.
+      if (event.propertyName === 'opacity') { // hanya transisi opacity yang relevan.
         overlays.forEach((overlay) => {
-          overlay.removeEventListener('transitionend', handleTransitionEnd); // hapus listener KENAPA? Agar tidak bocor memori / resolve dobel.
+          overlay.removeEventListener('transitionend', handleTransitionEnd); // hapus agar tidak resolve dobel.
         });
         resolve();
       }
@@ -101,16 +62,14 @@ export function fadeOverlay(mode, opacity) {
     overlays.forEach((overlay) => {
       overlay.addEventListener('transitionend', handleTransitionEnd);
     });
-    // requestAnimationFrame KENAPA? Agar perubahan opacity terjadi di frame berikutnya,
-    // sehingga browser sempat mendeteksi perubahan dan menjalankan animasi (kalau langsung, animasi bisa skip).
+    // rAF agar browser sempat deteksi perubahan opacity dan animasi tidak skip.
     requestAnimationFrame(() => {
       overlays.forEach((overlay) => {
-        overlay.style.opacity = opacity.toString(); // toString KENAPA? style.opacity butuh string.
+        overlay.style.opacity = opacity.toString(); // style.opacity butuh string.
       });
     });
 
-    // setTimeout 2000 sebagai pengaman (fallback). KENAPA? Kalau event transitionend tidak pernah datang
-    // (mis. tab hidden, CSS dimatikan), Promise tetap resolve setelah 2 detik agar app tidak macet selamanya.
+    // fallback 2 detik bila transitionend tidak datang (tab hidden / CSS mati).
     setTimeout(() => {
       overlays.forEach((overlay) => {
         overlay.removeEventListener('transitionend', handleTransitionEnd);
@@ -120,22 +79,13 @@ export function fadeOverlay(mode, opacity) {
   });
 }
 
-/**
- * getTransitionMessage(scenario):
- * Untuk apa? Buat pesan transisi singkat berdasarkan tipe skenario (untuk overlay fade).
- * - !scenario -> '' KENAPA? Jaga-jaga data kosong, jangan tampil "undefined".
- * - type consequence -> "Konsekuensi: ..." KENAPA dibedakan? Agar user paham ini akibat jawaban salah,
- *   bukan materi baru. Aspek pedagogis.
- * - else -> "Masuk ke: ..." untuk linear/decision/end.
- * - async KENAPA padahal tidak ada await? Agar konsisten return Promise (pemanggil pakai await),
- *   dan siap jika nanti pesan perlu fetch/async.
- */
+// getTransitionMessage(): pesan transisi singkat dari tipe skenario; async agar konsisten Promise.
 export async function getTransitionMessage(scenario) {
   if (!scenario) {
     return '';
   }
 
-  const title = scenario.title || 'Segmen baru'; // fallback KENAPA? Agar selalu ada teks walau JSON lupa isi title.
+  const title = scenario.title || 'Segmen baru'; // fallback agar selalu ada teks.
   if (scenario.type === 'consequence') {
     return `Konsekuensi: ${title}`;
   }

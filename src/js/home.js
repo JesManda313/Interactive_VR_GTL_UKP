@@ -37,7 +37,16 @@ export function renderModuleList(query = '') {
           .filter(Boolean)
           .some((field) => String(field).toLowerCase().includes(q)),
       )
-    : store.modules;
+    : store.modules
+    // filter((module) => module.type !== 'calibration'); // default: sembunyikan modul kalibrasi dari daftar.
+  
+  // const filtered = q
+  //   ? store.modules.filter((module) =>
+  //       String(module.title ?? '')
+  //         .toLowerCase()
+  //         .includes(q)
+  //     )
+  //   : store.modules;
 
   if (!filtered.length) {
     moduleList.innerHTML = `<p>Tidak ada modul yang cocok dengan "${safeText(query.trim())}".</p>`;

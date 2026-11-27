@@ -86,7 +86,7 @@ export function renderSegmentPath() {
       void button.offsetWidth; // paksa reflow agar animasi shake bisa diulang.
       button.classList.add('shake');
       const hint = document.getElementById('pathHint');
-      if (hint) hint.textContent = 'Terkunci — tonton segmen sebelumnya dulu.';
+      if (hint) hint.textContent = 'Terkunci, tonton segmen sebelumnya dulu.';
     });
   });
 }

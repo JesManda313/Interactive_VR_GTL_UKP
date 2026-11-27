@@ -1,40 +1,27 @@
-/**
- * download-manager.js — unduh paket video modul gaya PUBG (blokir sampai selesai).
- * Pilot: 1 file (segmen 3 via Google Drive API). Arsitektur siap multi-file:
- * tiap skenario boleh punya field `remote: { fileId, fileName, size, md5, version }`.
- *
- * Alur: downloadFile native per fileId unik (+mkdir induk) -> verifikasi ukuran ->
- *       scenario.video dimutasi ke URI lokal (convertFileSrc) agar seluruh
- *       engine playback (flat/VR/360) tidak perlu diubah.
- *       Web/dev memakai fallback fetch chunked (butuh host bercORS).
- */
+// download-manager.js: unduh paket video/gambar modul via Drive ke storage lokal
+// (native + fallback fetch web); URI lokal dimutasi ke scenario agar engine playback tak berubah.
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { showToast } from './utils.js';
 
- // TODO PILOT: kunci API key ke Android (package + SHA-1) setelah APK pilot teruji.
- // Kunci di bundle JS bisa diekstrak — restriksi adalah satu-satunya pagar.
+// TODO: kunci API key ke Android (package + SHA-1) setelah APK pilot teruji; key di bundle bisa diekstrak.
 const DRIVE_API_KEY = 'AIzaSyC3KEiGmCBxNzShaOhJCCh5M9yyhSkhOPw';
 
 const STATE_KEY = 'gtl_downloads_v1';
 const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB per chunk
 const CHUNK_RETRIES = 3;
 
-// cancelled: flag global pembatalan unduhan.
-// UNTUK APA? Saat user tekan Kembali di layar download, cancelDownloads() set true,
-// lalu loop downloadMissing()/downloadOneWebFetch() cek flag tiap file/chunk dan berhenti.
-// KENAPA flag (bukan abort)? Download native Capacitor tidak support abort mid-file,
-// jadi berhentinya di batas aman (antar file/chunk) agar file tidak setengah rusak.
+// cancelled: flag pembatalan global; native tak bisa abort mid-file, jadi berhenti antar file/chunk.
 let cancelled = false;
 
+// cancelDownloads(): set flag agar loop unduhan berhenti di batas aman.
 export function cancelDownloads() {
   cancelled = true;
 }
 
-/** Baca/tulis status unduhan (synchronous, localStorage — berlaku di web & APK). */
+// baca status unduhan dari localStorage (fallback {} bila JSON rusak).
+// ngecek dengan baca apa saja yang sudah terdownload di storage spy tdk ada ngunduh ulang
 function readState() {
-  // UNTUK APA? Membaca status unduhan (versi/ukuran per fileId) dari localStorage.
-  // KENAPA? Agar tahu file mana yang sudah lengkap tanpa cek disk tiap saat; try-catch agar data rusak tidak crash.
   try {
     return JSON.parse(localStorage.getItem(STATE_KEY) ?? '{}');
   } catch {
@@ -42,9 +29,8 @@ function readState() {
   }
 }
 
+// simpan status unduhan; gagal simpan hanya warning, bukan crash.
 function writeState(state) {
-  // UNTUK APA? Menyimpan status unduhan ke localStorage setelah unduh/hapus yatim.
-  // KENAPA? localStorage bisa penuh/diblokir, jadi dibungkus try-catch agar gagal simpan hanya warning, bukan crash.
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
   } catch (error) {
@@ -52,21 +38,13 @@ function writeState(state) {
   }
 }
 
-/** Semua skenario modul aktif yang punya paket remote (perlu diunduh).
- * UNTUK APA? Filter scenarios.json hanya yang ada field remote.fileId.
- * KENAPA? Tidak semua segmen berupa file besar Drive; yang lokal/streaming tidak perlu masuk antre unduh. */
+// listRemoteScenarios(): skenario yang punya paket remote.fileId (perlu diunduh).
 export function listRemoteScenarios(scenarios) {
   return (scenarios ?? []).filter((s) => s?.remote?.fileId);
 }
 
-/**
- * Kelompokkan skenario remote per file Drive (unik per fileId).
- * Mencegah file yang sama diunduh berulang walau dipakai banyak segmen.
- * @returns {Array<{ remote: object, scenarios: object[] }>}
- */
+// uniqueRemotes(): kelompokkan skenario per fileId Drive agar satu file hanya diunduh sekali.
 export function uniqueRemotes(scenarios) {
-  // UNTUK APA? Mengelompokkan skenario per fileId Drive unik agar satu file hanya diunduh sekali.
-  // KENAPA? Banyak segmen bisa pakai file sama; Map mencegah unduh berulang yang boros kuota dan waktu.
   const map = new Map();
   for (const s of listRemoteScenarios(scenarios)) {
     const id = String(s.remote.fileId);
@@ -76,26 +54,16 @@ export function uniqueRemotes(scenarios) {
   return [...map.values()];
 }
 
-/** Path lokal untuk satu file remote (di folder privat app). Ekstensi
- *  diambil dari fileName (video .mp4, gambar .jpg/.png) agar <img>/<video>
- *  mengenali tipe berkas. */
+// localPathFor(): path downloads/v1/<fileId>.<ext>; ekstensi dari fileName agar player tahu tipe berkas.
 function localPathFor(remote) {
-  // UNTUK APA? Menentukan path lokal downloads/v1/<fileId>.<ext> untuk satu file remote.
-  // KENAPA? fileId disanitasi agar aman jadi nama file; ekstensi dari fileName agar video/img dikenali player.
   const safeId = String(remote.fileId).replace(/[^A-Za-z0-9_-]/g, '');
   const extMatch = /\.([A-Za-z0-9]+)$/.exec(String(remote.fileName ?? ''));
   const ext = extMatch ? `.${extMatch[1].toLowerCase()}` : '.mp4';
   return `downloads/v1/${safeId}${ext}`;
 }
 
-/**
- * Kumpulkan imageRemote unik dari semua overlay — baik model lama
- * (imageRemote di overlay) maupun model baru (images[] per overlay).
- * @returns {Array<{ remote: object, overlays: object[], scenario: object }>}
- */
+// collectImageRemotes(): imageRemote unik dari overlay (model lama + images[]), dedup per fileId.
 export function collectImageRemotes(scenarios) {
-  // UNTUK APA? Mengumpulkan semua imageRemote unik dari overlay (model lama imageRemote maupun baru images[]).
-  // KENAPA? Gambar overlay tersebar di banyak overlay; didedup per fileId agar tiap gambar hanya diunduh sekali.
   const map = new Map();
   const push = (remote, o, s) => {
     if (!remote?.fileId) return;
@@ -114,10 +82,8 @@ export function collectImageRemotes(scenarios) {
   return [...map.values()];
 }
 
-/** Isi URI lokal ke overlay (model lama) dan/atau entri images[] yang cocok. */
+// assignImageUri(): isi URI lokal ke semua slot gambar berfileId sama (localImage / images[]).
 function assignImageUri(overlay, remote, uri) {
-  // UNTUK APA? Mengisi URI lokal ke overlay yang cocok (localImage / images[].localImage) untuk satu fileId.
-  // KENAPA? Satu file gambar bisa dipakai banyak slot; pencocokan per fileId memastikan semua pemakai ter-update.
   const fid = String(remote.fileId);
   if (overlay?.imageRemote && String(overlay.imageRemote.fileId) === fid) {
     overlay.localImage = uri;
@@ -131,10 +97,8 @@ function assignImageUri(overlay, remote, uri) {
   }
 }
 
-/** TRUE bila semua slot gambar overlay sudah ter-resolve ke URI lokal. */
+// overlayImagesResolved(): true bila semua slot gambar overlay sudah punya URI lokal.
 export function overlayImagesResolved(o) {
-  // UNTUK APA? Mengecek apakah semua slot gambar overlay sudah punya URI lokal.
-  // KENAPA? Dipakai sebagai guard sebelum render; jika ada slot belum resolve, overlay belum boleh ditampilkan.
   if (o?.imageRemote?.fileId && !o.localImage) return false;
   if (Array.isArray(o?.images)) {
     for (const im of o.images) {
@@ -144,10 +108,8 @@ export function overlayImagesResolved(o) {
   return true;
 }
 
-/** Resolve URI lokal ke semua overlay gambar yang filenya sudah terunduh. */
+// applyImageUris(): isi URI lokal ke overlay yang gambarnya sudah terunduh.
 export async function applyImageUris(scenarios) {
-  // UNTUK APA? Mengisi ulang URI lokal ke semua overlay yang file gambarnya sudah ada di disk.
-  // KENAPA? Dipanggil setelah load dan setelah unduh agar gambar langsung tampil tanpa unduh ulang.
   for (const { remote, overlays } of collectImageRemotes(scenarios)) {
     if (await isFileReady(remote)) {
       const uri = await localImageDataUrl(remote);
@@ -158,20 +120,14 @@ export async function applyImageUris(scenarios) {
   }
 }
 
+// safeIdOf(): sanitasi fileId jadi nama file aman (cegah path traversal).
 function safeIdOf(fileId) {
-  // UNTUK APA? Menyamarkan fileId jadi aman untuk nama file (hanya huruf/angka/_/-).
-  // KENAPA? Mencegah path traversal dan karakter ilegal; dipakai konsisten oleh localPathFor dan purge.
   return String(fileId).replace(/[^A-Za-z0-9_-]/g, '');
 }
 
-/**
- * Hapus file + state yang fileId-nya tak lagi dirujuk manifest
- * (mis. file pilot yang dipensiunkan). Dipanggil saat buka modul.
- * @returns jumlah file yatim yang dihapus.
- */
+// purgeOrphanDownloads(): hapus file/state yang fileId-nya tak dirujuk manifest;
+// dipanggil saat buka modul agar storage tidak penuh file yatim.
 export async function purgeOrphanDownloads(scenarios) {
-  // UNTUK APA? Menghapus file dan state yang fileId-nya sudah tidak dirujuk manifest.
-  // KENAPA? Manifest bisa berubah (file pensiun); tanpa purge, storage penuh oleh file yatim yang tak terpakai.
   const referenced = new Set(uniqueRemotes(scenarios).map((g) => safeIdOf(g.remote.fileId)));
   collectImageRemotes(scenarios).forEach((g) => referenced.add(safeIdOf(g.remote.fileId)));
   let removed = 0;
@@ -200,10 +156,8 @@ export async function purgeOrphanDownloads(scenarios) {
   return removed;
 }
 
-/** Cek satu file remote: state versi cocok + stat ukuran cocok. */
+// isFileReady(): cek versi state + ukuran di disk cocok (file lengkap dan up-to-date).
 async function isFileReady(remote) {
-  // UNTUK APA? Mengecek satu file remote: versi state cocok dan ukuran di disk cocok.
-  // KENAPA? Hanya versi+ukuran yang menjamin file lengkap dan up-to-date; gagal stat berarti belum diunduh.
   const state = readState();
   const entry = state[remote.fileId];
   if (!entry || entry.version !== remote.version) return false;
@@ -218,21 +172,14 @@ async function isFileReady(remote) {
   }
 }
 
-/**
- * Ukuran yang diharapkan di storage. Native menyimpan byte mentah;
- * implementasi web Filesystem menyimpan base64 (panjang = 4*ceil(n/3)).
- */
+// expectedStoredSize(): ukuran tersimpan; web base64 4*ceil(n/3), native byte mentah.
 function expectedStoredSize(total) {
-  // UNTUK APA? Menghitung ukuran yang diharapkan di storage (sadar platform web vs native).
-  // KENAPA? Web menyimpan base64 (4*ceil(n/3)) sedangkan native byte mentah; tanpa ini verifikasi selalu gagal di web.
   if (Capacitor.getPlatform() === 'web') return Math.ceil(total / 3) * 4;
   return total;
 }
 
-/** Skenario remote yang BELUM lengkap di perangkat. */
+// missingRemotes(): skenario remote yang filenya belum lengkap di perangkat.
 export async function missingRemotes(scenarios) {
-  // UNTUK APA? Mengembalikan daftar skenario remote yang filenya belum lengkap di perangkat.
-  // KENAPA? Dipakai untuk memutuskan apakah layar download blocking perlu tampil dan apa saja yang diunduh.
   const out = [];
   for (const { remote, scenarios: group } of uniqueRemotes(scenarios)) {
     if (!(await isFileReady(remote))) out.push(...group);
@@ -240,14 +187,12 @@ export async function missingRemotes(scenarios) {
   return out;
 }
 
-/** URI file lokal yang siap diputar WebView (<video> & videosphere). */
+// blobUrlCache: cache blob URL web agar blob tidak dibuat ganda.
 const blobUrlCache = new Map();
 
+// localFileUri(): URI video lokal siap putar (blob URL di web, file URL native);
+// web membaca IndexedDB jadi blob, native via convertFileSrc.
 export async function localFileUri(remote, mime = 'video/mp4') {
-  // UNTUK APA? Membuat URI video lokal yang siap diputar <video>/videosphere (blob URL di web, file URL native).
-  // KENAPA? Web simpan di IndexedDB (harus dibaca jadi blob) sedangkan native file nyata; cache mencegah blob ganda.
-  // Web (dev/browser): file Filesystem tersimpan di IndexedDB — baca jadi blob URL.
-  // Native (APK): file nyata di disk — convertFileSrc -> http://localhost/_capacitor_file_/...
   if (Capacitor.getPlatform() === 'web') {
     const cacheKey = `${remote.fileId}:${mime}`;
     if (blobUrlCache.has(cacheKey)) return blobUrlCache.get(cacheKey);
@@ -267,10 +212,8 @@ export async function localFileUri(remote, mime = 'video/mp4') {
   return Capacitor.convertFileSrc(uri);
 }
 
-/** MIME dari nama file (untuk data-URL gambar). */
+// mimeForFile(): MIME gambar dari ekstensi fileName (default jpeg).
 function mimeForFile(remote) {
-  // UNTUK APA? Menebak MIME gambar dari ekstensi fileName untuk prefix data-URL.
-  // KENAPA? data-URL butuh MIME tepat; default jpeg aman karena mayoritas overlay berupa jpg.
   const ext = /\.([A-Za-z0-9]+)$/.exec(String(remote.fileName ?? ''))?.[1]?.toLowerCase();
   if (ext === 'png') return 'image/png';
   if (ext === 'svg') return 'image/svg+xml';
@@ -279,18 +222,11 @@ function mimeForFile(remote) {
   return 'image/jpeg';
 }
 
-/**
- * Gambar lokal sebagai data-URL (bukan blob/file-URL).
- * Alasan: tekstur WebGL (<a-image>) terbukti menolak blob: di sejumlah
- * environment, sedangkan data-URL jalan di mana-mana (termasuk headless).
- * Hanya untuk gambar kecil (ratusan KB); VIDEO tetap pakai localFileUri
- * (file/blob URL) agar hemat memori.
- */
+// dataUrlCache: cache data-URL gambar kecil; tekstur WebGL menolak blob: di sebagian environment.
 const dataUrlCache = new Map();
 
+// localImageDataUrl(): data-URL base64 gambar lokal (ramah WebGL, cache hemat baca file).
 export async function localImageDataUrl(remote) {
-  // UNTUK APA? Membuat data-URL base64 untuk gambar lokal kecil (overlay/WebGL).
-  // KENAPA? Tekstur WebGL menolak blob di sebagian env, sedangkan data-URL jalan; cache hemat baca file ulang.
   const fid = String(remote.fileId);
   if (dataUrlCache.has(fid)) return dataUrlCache.get(fid);
   const { data } = await Filesystem.readFile({
@@ -302,14 +238,8 @@ export async function localImageDataUrl(remote) {
   return url;
 }
 
-/**
- * Mutasi scenario.video -> URI lokal untuk semua file yang sudah terunduh.
- * Satu file yang dipakai banyak segmen dipetakan ke semua segmennya sekaligus.
- * Dipanggil setelah loadScenarios dan setelah tiap unduhan selesai.
- */
+// applyLocalVideos(): mutasi scenario.video ke URI lokal untuk file yang sudah terunduh.
 export async function applyLocalVideos(scenarios) {
-  // UNTUK APA? Memutasi scenario.video ke URI lokal untuk semua file yang sudah terunduh.
-  // KENAPA? Satu file dipakai banyak segmen; engine playback tak perlu diubah karena cukup baca field video.
   for (const { remote, scenarios: group } of uniqueRemotes(scenarios)) {
     if (await isFileReady(remote)) {
       const uri = await localFileUri(remote);
@@ -320,11 +250,8 @@ export async function applyLocalVideos(scenarios) {
   }
 }
 
-/** Encode base64 streaming: sisa 1-2 byte dibawa ke chunk berikut agar
- *  padding '=' hanya muncul di paling akhir (hasil sambungan valid). */
+// createStreamingBase64(): encoder base64 streaming; sisa 1-2 byte di-carry agar padding hanya di akhir.
 function createStreamingBase64() {
-  // UNTUK APA? Encoder base64 streaming yang membawa sisa 1-2 byte ke chunk berikut.
-  // KENAPA? Base64 harus kelipatan 3 byte; tanpa carry, padding muncul di tengah dan file gabungan rusak.
   let carry = new Uint8Array(0);
   const SLICE = 0x8000;
   function encodeBytes(bytes) {
@@ -351,30 +278,19 @@ function createStreamingBase64() {
   };
 }
 
+// remoteUrl(): URL Drive alt=media; acknowledgeAbuse=true agar file kena flag scan tetap terunduh.
 function remoteUrl(fileId) {
-  // UNTUK APA? Membangun URL Drive API alt=media untuk satu fileId beserta API key.
-  // KENAPA? acknowledgeAbuse=true wajib agar file besar yang kena flag scan Google tetap bisa diunduh.
-  // acknowledgeAbuse: amankan unduhan file besar yang ditandai hasil scan Google.
   return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&acknowledgeAbuse=true&key=${DRIVE_API_KEY}`;
 }
 
+// formatMB(): byte ke label MB satu desimal (pembagi 1048576).
 function formatMB(bytes) {
-  // UNTUK APA? Memformat byte ke string MB satu desimal untuk label progress UI.
-  // KENAPA? Angka mentah sulit dibaca user; pembagi 1048576 memberi MB biner yang konsisten.
   return `${(Number(bytes) / 1048576).toFixed(1)} MB`;
 }
 
-/**
- * Unduh satu file remote.
- * - Native (APK): Filesystem.downloadFile — tanpa CORS, ikut redirect,
- *   progress real dari plugin. Inilah jalur produksi.
- * - Web (dev/browser): fetch chunked — untuk host bercORS saja; Drive
- *   diblokir CORS di browser (terbukti saat uji), jadi di web akan
- *   menampilkan error yang jelas, bukan hang.
- */
+// downloadOne(): unduh satu file (native downloadFile, web fetch), verifikasi ukuran, simpan state;
+// mkdir induk wajib karena plugin tidak membuat folder otomatis (ENOENT).
 async function downloadOne(remote, onProgress) {
-  // UNTUK APA? Mengunduh satu file remote (native downloadFile, web via fetch) lalu verifikasi ukuran dan simpan state.
-  // KENAPA? Jalur produksi native tanpa CORS; mkdir induk wajib karena plugin tak buat folder otomatis (ENOENT).
   const path = localPathFor(remote);
   const total = Number(remote.size);
   onProgress?.({ loaded: 0, total });
@@ -382,8 +298,7 @@ async function downloadOne(remote, onProgress) {
   if (Capacitor.getPlatform() === 'web') {
     await downloadOneWebFetch(remote, onProgress);
   } else {
-    // WAJIB: downloadFile native TIDAK membuat folder induk (recursive diabaikan).
-    // Tanpa mkdir ini -> FileNotFoundException "open failed: ENOENT" di HP.
+    // mkdir wajib: downloadFile native tidak membuat folder induk (ENOENT).
     try {
       await Filesystem.mkdir({
         path: 'downloads/v1',
@@ -391,7 +306,7 @@ async function downloadOne(remote, onProgress) {
         recursive: true,
       });
     } catch (error) {
-      // Abaikan 'sudah ada'; lanjutkan — kegagalan nyata ketahuan saat stat.
+      // abaikan 'sudah ada'; kegagalan nyata ketahuan saat stat.
       if (!String(error?.message ?? '').toLowerCase().includes('exist')) {
         console.warn('mkdir unduhan:', error?.message ?? error);
       }
@@ -426,7 +341,7 @@ async function downloadOne(remote, onProgress) {
     }
   }
 
-  // Verifikasi ukuran akhir (sadar-platform: web menyimpan base64).
+  // verifikasi ukuran akhir (web menyimpan base64).
   const stat = await Filesystem.stat({ path, directory: Directory.Data });
   if (Number(stat.size) !== expectedStoredSize(total)) {
     throw new Error(`Ukuran tidak cocok (${formatMB(stat.size)} vs ${formatMB(total)}). Coba lagi.`);
@@ -437,11 +352,9 @@ async function downloadOne(remote, onProgress) {
   writeState(state);
 }
 
-/** Fallback web/dev: fetch per chunk (butuh server bercORS). Selalu mulai
- *  dari nol agar sambungan base64 streaming valid (tanpa resume antar-sesi). */
+// downloadOneWebFetch(): fallback web fetch per chunk 4 MB + retry; selalu mulai dari nol
+// agar sambungan base64 valid (tanpa resume antar-sesi).
 async function downloadOneWebFetch(remote, onProgress) {
-  // UNTUK APA? Fallback web/dev: fetch per chunk 4MB dengan retry lalu tulis/append base64 streaming.
-  // KENAPA? Selalu mulai dari nol agar sambungan base64 valid; retry menahan flaky network, error Drive diteruskan jelas.
   const path = localPathFor(remote);
   const total = Number(remote.size);
   const encoder = createStreamingBase64();
@@ -475,7 +388,7 @@ async function downloadOneWebFetch(remote, onProgress) {
         if (!buffer.byteLength) throw new Error('Chunk kosong, coba lagi.');
         const want = end - loaded + 1;
         if (response.status === 200) {
-          // Server mengabaikan Range dan mengirim file utuh: tulis ulang dari nol.
+          // server mengabaikan Range: tulis ulang dari nol.
           encoder.reset();
           const base64 = encoder.push(buffer, true);
           await Filesystem.writeFile({
@@ -488,7 +401,7 @@ async function downloadOneWebFetch(remote, onProgress) {
           firstChunk = false;
         } else {
           if (buffer.byteLength > want) {
-            // Server mengirim melebihi porsi: buang & mulai ulang file ini.
+            // server mengirim melebihi porsi: buang dan mulai ulang.
             encoder.reset();
             try {
               await Filesystem.deleteFile({ path, directory: Directory.Data });
@@ -521,7 +434,7 @@ async function downloadOneWebFetch(remote, onProgress) {
     if (lastError) throw lastError;
   }
 
-  // Tulis sisa carry (<3 byte) + verifikasi ukuran storage (sadar-platform).
+  // tulis sisa carry (<3 byte) + verifikasi ukuran storage.
   const tail = encoder.push(new Uint8Array(0), true);
   if (tail) {
     await Filesystem.appendFile({ path, data: tail, directory: Directory.Data });
@@ -536,17 +449,12 @@ async function downloadOneWebFetch(remote, onProgress) {
   writeState(state);
 }
 
-/**
- * Unduh semua file unik yang kurang (video + gambar overlay), berurutan —
- * satu fileId hanya sekali walau dipakai banyak segmen/gambar. Callback UI:
- * onFile({ scenario, remote, fileIndex, fileCount }) & onProgress({ loaded, total, scenario }).
- */
+// downloadMissing(): unduh semua file unik yang kurang (video lalu gambar) berurutan,
+// lalu terapkan URI lokalnya.
 export async function downloadMissing(scenarios, { onFile, onProgress } = {}) {
-  // UNTUK APA? Mengunduh semua file unik yang kurang (video lalu gambar) berurutan dan menerapkan URI lokalnya.
-  // KENAPA? Berurutan hemat memori/bandwidth; gambar jadi data-URL (ramah WebGL) sedangkan video jadi file/blob URL.
-  // NOTE: cancelled direset oleh startJob; jangan reset di sini (single-flight).
-  // Job video: unduh -> mutasi scenario.video semua segmen pemakai.
+  // cancelled direset oleh startJob (single-flight); jangan reset di sini.
   const jobs = [];
+  // job video: unduh lalu isi scenario.video semua segmen pemakai.
   for (const g of uniqueRemotes(scenarios)) {
     if (!(await isFileReady(g.remote))) {
       jobs.push({
@@ -560,7 +468,7 @@ export async function downloadMissing(scenarios, { onFile, onProgress } = {}) {
       });
     }
   }
-  // Job gambar overlay: unduh -> isi overlay.localImage semua pemakai.
+  // job gambar: unduh lalu isi overlay.localImage semua pemakai.
   for (const g of collectImageRemotes(scenarios)) {
     if (!(await isFileReady(g.remote))) {
       jobs.push({
@@ -580,16 +488,14 @@ export async function downloadMissing(scenarios, { onFile, onProgress } = {}) {
     const job = jobs[i];
     onFile?.({ scenario: job.scenario, remote: job.remote, fileIndex: i, fileCount: jobs.length });
     await downloadOne(job.remote, (p) => onProgress?.({ ...p, scenario: job.scenario }));
-    // Gambar -> data-URL (ramah tekstur WebGL); video -> file/blob URL (hemat memori).
+    // gambar -> data-URL (ramah WebGL); video -> file/blob URL (hemat memori).
     await job.apply(job.mime ? await localImageDataUrl(job.remote) : await localFileUri(job.remote));
   }
   return jobs.length;
 }
 
-/** Ambil elemen UI layar download (dipanggil tiap run agar tidak basi). */
+// downloadUi(): ambil elemen UI layar download tiap run agar tidak basi.
 function downloadUi() {
-  // UNTUK APA? Mengambil elemen DOM layar download (judul, progress, tombol) tiap run.
-  // KENAPA? Diambil ulang agar tidak basi setelah navigasi render ulang; get per id aman jika elemen belum ada.
   const get = (id) => document.getElementById(id);
   return {
     title: get('downloadTitle'),
@@ -605,44 +511,41 @@ function downloadUi() {
   };
 }
 
+// renderProgress(): render bar persen + teks MB; guard total>0 mencegah NaN.
 function renderProgress(ui, loaded, total) {
-  // UNTUK APA? Merender bar persen dan teks MB (loaded/total) ke elemen UI download.
-  // KENAPA? Dipisah dari logika unduh agar callback onProgress ringan; guard total>0 mencegah NaN saat ukuran unknown.
   const pct = total > 0 ? Math.min(100, (loaded / total) * 100) : 0;
   if (ui.fill) ui.fill.style.width = `${pct.toFixed(1)}%`;
   if (ui.percent) ui.percent.textContent = `${pct.toFixed(0)}%`;
   if (ui.status) ui.status.textContent = `${formatMB(loaded)} / ${formatMB(total)}`;
 }
 
-/**
- * Single-flight: hanya 1 job download boleh jalan. Back = detach (job lanjut
- * di latar belakang), masuk lagi = attach ulang ke job yang sama.
- */
+// activeJob: job aktif (single-flight); Back = detach, masuk lagi = attach ke job yang sama.
 let activeJob = null; // { moduleId, loaded, total, percent, fileLabel }
 
+// isDownloading(): true bila ada job unduhan aktif.
 export function isDownloading() {
   return !!activeJob;
 }
 
+// getDownloadProgress(): salinan progres job aktif (null bila tidak ada).
 export function getDownloadProgress() {
   return activeJob ? { ...activeJob } : null;
 }
 
+// emitProgress(): siarkan event 'download-progress' ke UI.
 function emitProgress(job) {
   try {
     window.dispatchEvent(new CustomEvent('download-progress', { detail: { ...job } }));
   } catch { /* abaikan */ }
 }
 
-/**
- * Jalankan alur download: tampilkan info + tombol Mulai, jangan auto-download.
- * Back saat jalan = detach + toast (job lanjut background). Cancel = berhenti aman.
- */
+// runDownloadFlow(): tampilkan info paket + tombol Mulai (tidak auto-download);
+// attach ulang bila job modul ini sudah berjalan.
 export async function runDownloadFlow(scenarios, { moduleId = '', onDone, onBack } = {}) {
   const ui = downloadUi();
   if (ui.retry) ui.retry.classList.add('hidden');
 
-  // Hitung total ukuran paket untuk label awal.
+  // total ukuran paket untuk label awal.
   let totalBytes = 0;
   let fileCount = 0;
   try {
@@ -660,7 +563,7 @@ export async function runDownloadFlow(scenarios, { moduleId = '', onDone, onBack
     }
   } catch { /* label gagal -> tetap tampil tombol */ }
 
-  // Jika job modul ini sudah jalan -> attach ulang, jangan start baru.
+  // job modul ini sudah jalan: attach ulang, jangan start baru.
   if (activeJob && activeJob.moduleId === moduleId) {
     wireAttachedMode(ui, onBack);
     renderProgress(ui, activeJob.loaded, activeJob.total);
@@ -669,7 +572,7 @@ export async function runDownloadFlow(scenarios, { moduleId = '', onDone, onBack
     return;
   }
 
-  // Job modul lain jalan -> tombol Start disable, info siapa yang jalan.
+  // job modul lain jalan: disable Start + info modul yang berjalan.
   if (activeJob && activeJob.moduleId !== moduleId) {
     if (ui.title) ui.title.textContent = 'Ada unduhan berjalan';
     if (ui.status) ui.status.textContent = `Modul lain mengunduh ${activeJob.percent}% — tunggu selesai dulu.`;
@@ -691,6 +594,7 @@ export async function runDownloadFlow(scenarios, { moduleId = '', onDone, onBack
   if (ui.back) ui.back.onclick = () => onBack?.();
 }
 
+// wireAttachedMode(): pasang kontrol + listener progress saat attach ke job berjalan.
 function wireAttachedMode(ui, onBack) {
   if (ui.start) ui.start.classList.add('hidden');
   if (ui.cancel) {
@@ -716,9 +620,10 @@ function wireAttachedMode(ui, onBack) {
   window.addEventListener('download-progress', onProg, { once: false });
 }
 
+// startJob(): jalankan unduhan sambil update UI, lalu tangani selesai/batal/gagal.
 async function startJob(scenarios, { moduleId, onDone, onBack }) {
   const ui = downloadUi();
-  if (activeJob) return; // guard dobel-klik / dobel flow.
+  if (activeJob) return; // guard dobel-klik.
   cancelled = false;
   activeJob = { moduleId, loaded: 0, total: 1, percent: 0, fileLabel: '' };
   if (ui.start) ui.start.classList.add('hidden');
