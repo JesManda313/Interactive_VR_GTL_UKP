@@ -414,7 +414,7 @@ export function buildTimedOverlaysHtml(scenario, { isVr = false, isFlat = false 
     .join('');
 }
 
-// buildWorldBackButtonHtml(): tombol "← Kembali" 3D yang menghadap pengguna di dunia VR/mobile.
+// buildWorldBackButtonHtml(): tombol "Kembali" 3D yang menghadap pengguna di dunia VR/mobile.
 export function buildWorldBackButtonHtml(variant = 'mobile') {
   const isVr = variant === 'vr';
   const width = isVr ? '1.6' : '1';
@@ -449,7 +449,7 @@ export function buildWorldBackButtonHtml(variant = 'mobile') {
       ></a-plane>
       <a-text
         class="clickable"
-        value="← Kembali"
+        value="Kembali"
         align="center"
         width="${textWidth}"
         color="#183247"
@@ -831,7 +831,7 @@ export function buildSceneHtml({ mode, eye = 'main', scenario }) {
 
       ${mainSceneViewHtml}
 
-      <a-entity position="0 1.6 0">
+      <a-entity position="0 1 0">
         <a-camera ${cameraControls} wasd-controls-enabled="false"${isVr ? ' fov="65"' : ''}>
           ${cursor}
         </a-camera>

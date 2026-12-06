@@ -38,6 +38,7 @@ export function applyCalibrationToMounts(leftEl, rightEl) {
   }
 }
 
+
 // applyCalibrationTarget(): terapkan kalibrasi ke 'vr' (mount utama) atau 'preview' (settings).
 export function applyCalibrationTarget(target) {
   if (target === 'vr') {
@@ -45,7 +46,7 @@ export function applyCalibrationTarget(target) {
       document.getElementById('vrLeftMount'),
       document.getElementById('vrRightMount'),
     );
-    return; // sudah ditangani, jangan lanjut ke 'preview'.
+    return; 
   }
 
   if (target === 'preview') {

@@ -46,11 +46,11 @@ export function ensureSharedVrVideo(scenario) {
     video = document.createElement('video');
     video.id = 'sharedVrVideo';
     video.className = 'scenario-video shared-vr-video';
-    video.setAttribute('crossorigin', 'anonymous'); // agar bisa jadi tekstur WebGL tanpa taint CORS.
-    video.setAttribute('playsinline', ''); // cegah fullscreen otomatis di iOS.
-    video.setAttribute('webkit-playsinline', ''); // versi lama Safari.
-    video.setAttribute('preload', 'metadata'); // hemat kuota, cukup metadata.
-    video.style.display = 'none'; // yang tampil adalah tekstur 3D.
+    video.setAttribute('crossorigin', 'anonymous'); // agar bisa jadi tekstur WebGL 
+    video.setAttribute('playsinline', ''); // cegah fullscreen otomatis
+    video.setAttribute('webkit-playsinline', ''); // versi lama Safari
+    video.setAttribute('preload', 'metadata'); // hemat kuota, cukup metadata
+    video.style.display = 'none'; // yang tampil adalah tekstur 3D
 
     document.body.appendChild(video); // di luar scene agar awet saat scene di-rebuild.
   }
