@@ -3,6 +3,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { showToast } from './utils.js';
+import { md5OfPath } from './md5.js';
 
 // TODO: kunci API key ke Android (package + SHA-1) setelah APK pilot teruji; key di bundle bisa diekstrak.
 const DRIVE_API_KEY = 'AIzaSyC3KEiGmCBxNzShaOhJCCh5M9yyhSkhOPw';
@@ -345,6 +346,23 @@ async function downloadOne(remote, onProgress) {
   const stat = await Filesystem.stat({ path, directory: Directory.Data });
   if (Number(stat.size) !== expectedStoredSize(total)) {
     throw new Error(`Ukuran tidak cocok (${formatMB(stat.size)} vs ${formatMB(total)}). Coba lagi.`);
+  }
+
+  // verifikasi integritas: MD5 byte asli dari manifest (md5Checksum Drive).
+  // Berlaku untuk semua file yang selesai diunduh (video + gambar). Di web dilewati.
+  // Gagal = file dihapus dan state dihapus agar attempt berikutnya mengunduh ulang.
+  if (remote.md5) {
+    const actual = await md5OfPath(path);
+    const expected = String(remote.md5).toLowerCase().trim();
+    if (actual !== null && actual !== expected) {
+      try {
+        await Filesystem.deleteFile({ path, directory: Directory.Data });
+      } catch { /* abaikan: file memang ingin dihapus */ }
+      const brokenState = readState();
+      delete brokenState[remote.fileId];
+      writeState(brokenState);
+      throw new Error(`MD5 tidak cocok (${remote.fileName ?? 'file'}). File dihapus, silakan unduh lagi.`);
+    }
   }
 
   const state = readState();
