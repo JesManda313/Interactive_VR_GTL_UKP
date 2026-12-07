@@ -7,7 +7,7 @@ export function showVideoError(title) {
     for (const mode of ['mobile', 'vr']) {
       getFadeOverlays(mode).forEach((overlay) => {
         const textEl = overlay.querySelector('.fade-message');
-        if (textEl) textEl.textContent = `Video gagal diputar${title ? `: ${title}` : ''} — cek file/unduhan modul.`;
+        if (textEl) textEl.textContent = `Video gagal diputar${title ? `: ${title}` : ''} - cek file/unduhan modul.`;
         overlay.classList.add('active');
         overlay.style.opacity = '1';
       });

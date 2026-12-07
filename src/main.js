@@ -1,3 +1,4 @@
+import 'aframe';
 import homeHtml from './pages/home.html?raw'; // ?raw: impor HTML sebagai string, bukan komponen.
 import settingsHtml from './pages/settings.html?raw';
 import modeHtml from './pages/mode.html?raw';
@@ -16,13 +17,13 @@ import { loadModules, initHome } from './js/home.js'; // daftar modul + wiring h
 import { initSettings } from './js/settings.js'; // wiring settings.
 import { initMode } from './js/mode.js'; // wiring timeline + popup mode.
 import { initVrPlayer } from './js/vr-player.js'; // polling gamepad bluetooth.
-import { testOnKeyboardInput, testOnCanvasClick } from './testing/instrument.js';
+// import {  initTesting, testOnKeyboardInput, testOnCanvasClick } from './testing/instrument.js';
 
 initHome(); // pasang listener tombol home (sekali saat start).
 initSettings(); // pasang listener settings.
 initMode(); // pasang listener mode + timeline.
 initVrPlayer(); // mulai loop baca remote bluetooth.
-// initTesting(); // aktifkan bila HUD pengujian diperlukan.
+initTesting(); // aktifkan bila HUD pengujian diperlukan.
 
 // Tampilkan versi build agar APK di HP mudah dibedakan.
 document.getElementById('buildVersion').textContent = BUILD_VERSION;

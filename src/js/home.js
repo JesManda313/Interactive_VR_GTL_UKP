@@ -162,4 +162,9 @@ export function initHome() {
     lastBadgeRender = now;
     renderModuleList(searchInput?.value ?? '');
   });
+
+  // const calibrationButton = document.querySelector('.calibration-button');
+  // calibrationButton?.addEventListener('click', () => {
+  //   openCalibrationScreen();
+  // });
 }
