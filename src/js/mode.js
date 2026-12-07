@@ -17,19 +17,26 @@ const STATUS_ICON = { done: '✓', current: '▶', open: '○', locked: '🔒' }
 
 // mainPath(scenarios): jalur utama, tanpa konsekuensi yang punya returnTo.
 function mainPath(scenarios) {
-  return (scenarios ?? []).filter((s) => !(s?.type === 'consequence' && s?.returnTo));
+  return (scenarios ?? []).filter((s) => !(s?.type === 'consequence'));
 }
 
 // childrenOf(scenarios, parentId): anak konsekuensi yang kembali ke segmen induk.
-function childrenOf(scenarios, parentId) {
-  return (scenarios ?? []).filter((s) => s?.returnTo === parentId);
+function childrenOf(scenarios, parent) {
+  const names = (parent?.options ?? [])
+    .map((o) => o?.consequence)
+    .filter(Boolean);
+
+  return (scenarios ?? []).filter(
+    (s) => s?.type === 'consequence' &&
+      (names.includes(s.id) || s.returnTo === parent?.id) // fallback untuk data lama
+  );
 }
 
 // nodeHtml(scenarios, moduleId, scenario, index): HTML satu baris timeline beserta anak konsekuensinya.
 function nodeHtml(scenarios, moduleId, scenario, index) {
   const st = scenarioStatus(moduleId, scenario.id, scenarios);
   const locked = st === 'locked';
-  const kids = childrenOf(scenarios, scenario.id)
+  const kids = childrenOf(scenarios, scenario)
     .map((k) => {
       const ks = scenarioStatus(moduleId, k.id, scenarios);
       const kLocked = ks === 'locked';
