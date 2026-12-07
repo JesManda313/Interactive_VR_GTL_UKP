@@ -70,7 +70,7 @@ export function initTesting() {
 
   console.info(
     '[GTL Test] Mode uji aktif.\n'
-    + 'HUD: Ctrl+Shift+H untuk sembunyikan/tampilkan, Ctrl+Shift+E untuk ekspor.\n'
+    + 'HUD: Ctrl+Shift+H untuk sembunyikan/tampilkan.\n'
     + 'Console: __GTL_TEST__.csv() / __GTL_TEST__.summary() / __GTL_TEST__.reset().',
   );
 }

@@ -5,7 +5,6 @@
 import './testing.css';
 import {
   copyCsv,
-  downloadCsv,
   getState,
   reset,
   subscribe,
@@ -78,7 +77,6 @@ export function initHud() {
       <div class="gtl-test-last" data-role="last">—</div>
       <div class="gtl-test-sum" data-role="summary">Belum ada data.</div>
       <div class="gtl-test-actions">
-        <button type="button" data-action="export">Export CSV</button>
         <button type="button" data-action="copy">Copy</button>
         <button type="button" data-action="reset">Reset</button>
       </div>
@@ -98,16 +96,6 @@ export function initHud() {
     }
   };
 
-  const exportCsv = () => {
-    try {
-      const filename = downloadCsv();
-      toast(`CSV diunduh: ${filename}`);
-    } catch (error) {
-      console.warn('[GTL Test] export gagal:', error);
-      toast('Gagal mengunduh CSV — coba tombol Copy.');
-    }
-  };
-
   const copy = async () => {
     const ok = await copyCsv();
     toast(ok ? 'CSV disalin ke clipboard.' : 'Gagal menyalin. Buka console lalu jalankan __GTL_TEST__.csv().');
@@ -118,11 +106,6 @@ export function initHud() {
 
     if (action === 'toggle') {
       toggle();
-      return;
-    }
-
-    if (action === 'export') {
-      exportCsv();
       return;
     }
 
@@ -147,11 +130,6 @@ export function initHud() {
     if (key === 'h') {
       event.preventDefault();
       toggle();
-    }
-
-    if (key === 'e') {
-      event.preventDefault();
-      exportCsv();
     }
   });
 
@@ -228,8 +206,7 @@ function render(state) {
   if (summaryEl) {
     if (latencies.length) {
       const median = percentile(latencies, 0.5);
-      const p95 = percentile(latencies, 0.95);
-      summaryEl.textContent = `n=${interactions.length} · median ${formatMs(median)} · p95 ${formatMs(p95)}`;
+      summaryEl.textContent = `n=${interactions.length} · median ${formatMs(median)}`;
     } else {
       summaryEl.textContent = 'Belum ada data interaksi.';
     }

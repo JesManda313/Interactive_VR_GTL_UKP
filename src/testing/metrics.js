@@ -92,15 +92,6 @@ function median(sorted) {
   return sorted[middle];
 }
 
-function percentile(sorted, p) {
-  if (!sorted.length) {
-    return null;
-  }
-
-  const index = Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1);
-  return sorted[index];
-}
-
 function stddev(values) {
   if (values.length < 2) {
     return 0;
@@ -122,7 +113,6 @@ function stats(values) {
     n: clean.length,
     mean: clean.reduce((total, value) => total + value, 0) / clean.length,
     median: median(clean),
-    p95: percentile(clean, 0.95),
     min: clean[0],
     max: clean[clean.length - 1],
     sd: stddev(clean),
@@ -181,7 +171,7 @@ export function initMetrics() {
 
   console.info(
     '[GTL Test] Metrics aktif. Response time & latency aplikasi akan dicatat.\n'
-    + 'Ekspor: __GTL_TEST__.csv() / __GTL_TEST__.download() / tombol Export CSV di HUD.',
+    + 'Ekspor: __GTL_TEST__.csv() / __GTL_TEST__.download() / tombol Copy di HUD.',
   );
 }
 
@@ -703,7 +693,6 @@ export function summary() {
 
       row[`${metric}_mean`] = round(result.mean);
       row[`${metric}_median`] = round(result.median);
-      row[`${metric}_p95`] = round(result.p95);
       row[`${metric}_min`] = round(result.min);
       row[`${metric}_max`] = round(result.max);
       row[`${metric}_sd`] = round(result.sd);
