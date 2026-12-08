@@ -23,7 +23,7 @@ initHome(); // pasang listener tombol home (sekali saat start).
 initSettings(); // pasang listener settings.
 initMode(); // pasang listener mode + timeline.
 initVrPlayer(); // mulai loop baca remote bluetooth.
-initTesting(); // aktifkan bila HUD pengujian diperlukan.
+// initTesting(); // aktifkan bila HUD pengujian diperlukan.
 
 // Tampilkan versi build agar APK di HP mudah dibedakan.
 document.getElementById('buildVersion').textContent = BUILD_VERSION;

@@ -526,7 +526,7 @@ h2 { font-family: var(--font-display); font-weight: 500; color: var(--ink); font
   content: ''; position: absolute; left: 7px; top: 10px; bottom: -2px; width: 2px;
   background: #0058dd; border-radius: 2px;
 }
-.path-row:last-child::before { display: none; }
+/* .path-row:last-child::before { display: none; } */
 .path-node {
   display: flex; align-items: center; gap: 10px; width: 100%;
   margin-top: 10px; padding: 12px 14px; border: 1px solid #e3e9f2; border-radius: 14px;

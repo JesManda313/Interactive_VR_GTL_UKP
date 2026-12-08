@@ -54,7 +54,7 @@ export function confirmRemoteBeforeVr({ onContinue, onCancel } = {}) {
   if (status) {
     status.textContent = found
       ? `✓ Remote terdeteksi: ${found}`
-      : 'Belum terdeteksi => ikuti langkah di bawah, lalu tekan Lanjut.';
+      : 'Belum terdeteksi => ikuti langkah di atas, lalu tekan Lanjut.';
     status.classList.toggle('good', !!found);
   }
   if (skipBox) skipBox.checked = false;

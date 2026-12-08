@@ -63,7 +63,7 @@ function localPathFor(remote) {
   return `downloads/v1/${safeId}${ext}`;
 }
 
-// collectImageRemotes(): imageRemote unik dari overlay (model lama + images[]), dedup per fileId.
+// ngumpulin semua gambar remote yg dipake di overlay kemudian dikelompokkan berdasarkan fileId
 export function collectImageRemotes(scenarios) {
   const map = new Map();
   const push = (remote, o, s) => {
@@ -192,15 +192,16 @@ export async function missingRemotes(scenarios) {
 const blobUrlCache = new Map();
 
 // localFileUri(): URI video lokal siap putar (blob URL di web, file URL native);
-// web membaca IndexedDB jadi blob, native via convertFileSrc.
+// mendapatkan alamat file lokal agar dapat digunakan oleh sistem playback
 export async function localFileUri(remote, mime = 'video/mp4') {
   if (Capacitor.getPlatform() === 'web') {
     const cacheKey = `${remote.fileId}:${mime}`;
     if (blobUrlCache.has(cacheKey)) return blobUrlCache.get(cacheKey);
-    const { data } = await Filesystem.readFile({
+    const { data } = await Filesystem.readFile({ // baca file lokal
       path: localPathFor(remote),
       directory: Directory.Data,
     });
+    // konversi base64 ke blob URL agar bisa diputar di <video> / WebGL; blob URL tidak bisa di-cache di webview lama.
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     blobUrlCache.set(cacheKey, url);
